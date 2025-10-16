@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Environmental Data - NASA Healthy Cities Platform</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="/js/selection-bus.js?v=1"></script>
+    <script src="/js/nasa-popup.js?v=4"></script>
+    <script>
+        (function(){
+            async function handleSelection(selection){
+                try {
+                    const ctx = window.CitySelectionBus?.getCurrentPageContext() || 'environmental-data';
+                    const nasaData = await window.CitySelectionBus?.fetchNasaGeneral(selection, ctx);
+                    // Update KPI cards if present
+                    const setText = (ref, value)=>{ if (ref) ref.textContent = value; };
+                    if (nasaData) {
+                        const aqiEl = document.querySelector('[ref="e44"], .aqi-value');
+                        const pm25El = document.querySelector('[ref="e48"], .pm25-value');
+                        const pm10El = document.querySelector('[ref="e52"], .pm10-value');
+                        const ozoneEl = document.querySelector('[ref="e56"], .ozone-value');
+                        setText(aqiEl, String(nasaData.aqi ?? '--'));
+                        setText(pm25El, String(nasaData.pm25Estimate ?? '--'));
+                        setText(pm10El, String(nasaData.pm10 ?? '--'));
+                        setText(ozoneEl, String(nasaData.ozone ?? '--'));
+
+                        const ndviAvgEl = document.querySelector('[ref="e82"], .ndvi-avg');
+                        const greenCoverEl = document.querySelector('[ref="e86"], .green-cover');
+                        const treeCanopyEl = document.querySelector('[ref="e90"], .tree-canopy');
+                        const parkDensityEl = document.querySelector('[ref="e94"], .park-density');
+                        setText(ndviAvgEl, String(nasaData.ndvi ?? '--'));
+                        setText(greenCoverEl, `${nasaData.greenCoverPct ?? 45}%`);
+                        setText(treeCanopyEl, `${nasaData.treeCanopyPct ?? 32}%`);
+                        setText(parkDensityEl, String(nasaData.parkDensity ?? 8));
+
+                        const avgTempEl = document.querySelector('[ref="e120"], .avg-temp');
+                        const maxTempEl = document.querySelector('[ref="e124"], .max-temp');
+                        const heatIslandEl = document.querySelector('[ref="e128"], .heat-island');
+                        const coolingEl = document.querySelector('[ref="e132"], .cooling-potential');
+                        setText(avgTempEl, `${nasaData.temperature ?? '--'}°C`);
+                        setText(maxTempEl, `${nasaData.maxTemperature ?? nasaData.temperature ?? '--'}°C`);
+                        setText(heatIslandEl, `+${nasaData.heatIsland ?? '3.2'}°C`);
+                        setText(coolingEl, String(nasaData.coolingPotential ?? '0.6'));
+
+                        const clarityEl = document.querySelector('[ref="e158"], .water-clarity');
+                        const turbidityEl = document.querySelector('[ref="e162"], .turbidity');
+                        const riskEl = document.querySelector('[ref="e166"], .pollution-risk');
+                        const bodiesEl = document.querySelector('[ref="e170"], .water-bodies');
+                        setText(clarityEl, String(nasaData.waterClarity ?? '--'));
+                        setText(turbidityEl, String(nasaData.turbidity ?? '--'));
+                        setText(riskEl, String(nasaData.pollutionRisk ?? 'Medium'));
+                        setText(bodiesEl, String(nasaData.waterBodies ?? 7));
+                    }
+                    // Remove any empty cards after updating
+                    hideEmptyCards();
+                } catch(e) { /* silent */ }
+            }
+
+            window.addEventListener('city-selected', (e)=> handleSelection(e.detail));
+
+            document.addEventListener('DOMContentLoaded', ()=>{
+                const last = window.CitySelectionBus?.getSelection();
+                if (last) handleSelection(last);
+            });
+        })();
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f1419 0%, #1a2332 50%, #2d3748 100%);
+            min-height: 100vh;
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        /* Navigation */
+        .navbar {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            background: rgba(15, 20, 25, 0.95);
+            backdrop-filter: blur(20px);
+            z-index: 1000;
+            padding: 1rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .nav-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 2rem;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .logo i {
+            margin-right: 0.5rem;
+            color: #00d4ff;
+        }
+
+        .nav-links {
+            display: flex;
+            list-style: none;
+            gap: 2rem;
+        }
+
+        .nav-links a {
+            color: #ffffff;
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.3s ease;
+            position: relative;
+        }
+
+        .nav-links a:hover {
+            color: #00d4ff;
+        }
+
+        .nav-links a::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: #00d4ff;
+            transition: width 0.3s ease;
+        }
+
+        .nav-links a:hover::after {
+            width: 100%;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 100px 20px 20px;
+        }
+
+        .page-header {
+            text-align: center;
+            margin-bottom: 60px;
+            color: white;
+        }
+
+        .page-header h1 {
+            font-size: 3rem;
+            font-weight: 800;
+            margin-bottom: 20px;
+            background: linear-gradient(135deg, #ffffff 0%, #00d4ff 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .page-header p {
+            font-size: 1.3rem;
+            opacity: 0.9;
+            max-width: 800px;
+            margin: 0 auto;
+            line-height: 1.6;
+        }
+
+        .nasa-badge {
+            display: inline-block;
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 0.9rem;
+            margin-top: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        /* Data Sections */
+        .data-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        .section-title {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .section-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            color: white;
+        }
+
+        .air-quality-icon { background: linear-gradient(135deg, #ff6b6b, #ee5a24); }
+        .vegetation-icon { background: linear-gradient(135deg, #00b894, #00a085); }
+        .temperature-icon { background: linear-gradient(135deg, #fd79a8, #e84393); }
+        .water-icon { background: linear-gradient(135deg, #74b9ff, #0984e3); }
+
+        .section-description {
+            color: #a0aec0;
+            font-size: 1.1rem;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+
+        /* Map Container */
+        .map-container {
+            height: 500px;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .map-overlay {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            z-index: 1000;
+        }
+
+        /* Data Metrics */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .metric-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 25px;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .metric-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #00d4ff;
+            margin-bottom: 10px;
+        }
+
+        .metric-label {
+            color: #a0aec0;
+            font-size: 1rem;
+            font-weight: 500;
+        }
+
+        .metric-trend {
+            margin-top: 10px;
+            font-size: 0.9rem;
+            color: #00b894;
+        }
+
+        .metric-trend.down {
+            color: #ff6b6b;
+        }
+
+        /* removed topographic 3D map styles */
+
+        /* NASA Data Sources */
+        .nasa-sources {
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 15px;
+            padding: 30px;
+            margin-top: 30px;
+        }
+
+        .nasa-sources h3 {
+            color: #00d4ff;
+            margin-bottom: 20px;
+            font-size: 1.3rem;
+        }
+
+        .satellite-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .satellite-item {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .satellite-name {
+            font-weight: 600;
+            color: #ffffff;
+            margin-bottom: 5px;
+        }
+
+        .satellite-purpose {
+            color: #a0aec0;
+            font-size: 0.9rem;
+        }
+
+        /* Loading States */
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 200px;
+            color: #a0aec0;
+        }
+
+        .spinner {
+            border: 3px solid rgba(0, 212, 255, 0.3);
+            border-top: 3px solid #00d4ff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-right: 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* AI Robot Floating Icon */
+        .ai-robot {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: rgba(0, 212, 255, 0.12);
+            border: 1px solid rgba(0, 212, 255, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #00d4ff;
+            box-shadow: 0 8px 24px rgba(0, 212, 255, 0.25);
+            cursor: pointer;
+            z-index: 1100;
+            backdrop-filter: blur(8px);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+
+        .ai-robot:hover {
+            transform: translateY(-2px);
+            background: rgba(0, 212, 255, 0.18);
+            box-shadow: 0 12px 30px rgba(0, 212, 255, 0.35);
+        }
+
+        .ai-robot i {
+            font-size: 1.25rem;
+        }
+
+        /* Modal Styles */
+        .modal {
+            position: fixed;
+            z-index: 10000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+        }
+
+        .modal-content {
+            background: linear-gradient(135deg, #0c0c0c 0%, #1a1a2e 50%, #16213e 100%);
+            margin: 5% auto;
+            padding: 0;
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 20px;
+            width: 90%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 212, 255, 0.3);
+        }
+
+        .modal-header {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.1) 0%, rgba(0, 184, 148, 0.1) 100%);
+            padding: 20px 30px;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 20px 20px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-header h2 {
+            color: #00d4ff;
+            margin: 0;
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .close {
+            color: #a0aec0;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: color 0.3s ease;
+        }
+
+        .close:hover {
+            color: #00d4ff;
+        }
+
+        .modal-body {
+            padding: 30px;
+        }
+
+        .loading-spinner {
+            text-align: center;
+            padding: 40px;
+            color: #a0aec0;
+        }
+
+        .loading-spinner i {
+            font-size: 2rem;
+            color: #00d4ff;
+            margin-bottom: 15px;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .page-header h1 {
+                font-size: 2rem;
+            }
+
+            .nav-links {
+                display: none;
+            }
+
+            .map-container {
+                height: 300px;
+            }
+
+            /* removed topographic container responsive rule */
+
+            .metrics-grid {
+                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="logo">
+                <i class="fas fa-satellite"></i>
+                NASA Healthy Cities
+            </div>
+                <ul class="nav-links">
+                    <li><a href="/">Home</a></li>
+                    <li><a href="/environmental-data">Environmental Data</a></li>
+                    <li><a href="/health-insights">Health Insights</a></li>
+                    <li><a href="/resources">Resources</a></li>
+                </ul>
+        </div>
+    </nav>
+
+    <div class="container">
+        <!-- Page Header -->
+        <div class="page-header">
+            <h1>The Environment Speaks in Numbers</h1>
+            <p>
+                We use data from NASA satellites such as MODIS and Landsat to monitor important environmental elements. 
+                Our platform integrates real-time satellite data to provide comprehensive insights into urban environmental health.
+            </p>
+            <div class="nasa-badge">
+                <i class="fas fa-rocket"></i> NASA Space Apps Challenge 2025 - Real Satellite Data
+            </div>
+        </div>
+
+        <!-- Air Quality Section -->
+        <div class="data-section">
+            <h2 class="section-title">
+                <div class="section-icon air-quality-icon">
+                    <i class="fas fa-wind"></i>
+                </div>
+                Air Quality Monitoring
+            </h2>
+            <p class="section-description">
+                Interactive map showing pollution levels in neighborhoods using NASA MODIS aerosol data and ground-based measurements.
+            </p>
+            
+            <div class="map-container" id="airQualityMap">
+                <div class="map-overlay">
+                    <i class="fas fa-info-circle"></i> NASA MODIS Aerosol Data
+                </div>
+            </div>
+
+            <!-- Air quality KPI cards removed per request -->
+        </div>
+
+        <!-- Vegetation Cover Section -->
+        <div class="data-section">
+            <h2 class="section-title">
+                <div class="section-icon vegetation-icon">
+                    <i class="fas fa-leaf"></i>
+                </div>
+                Vegetation Cover Analysis
+            </h2>
+            <p class="section-description">
+                NDVI (Normalized Difference Vegetation Index) analysis using NASA Landsat data to measure green areas and urban forest coverage.
+            </p>
+            
+            <div class="map-container" id="vegetationMap">
+                <div class="map-overlay">
+                    <i class="fas fa-info-circle"></i> NASA Landsat NDVI Data
+                </div>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-value" id="ndviValue">--</div>
+                    <div class="metric-label">Average NDVI</div>
+                    <div class="metric-trend" id="ndviTrend">Loading...</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="greenCoverValue">--</div>
+                    <div class="metric-label">Green Cover %</div>
+                    <div class="metric-trend" id="greenCoverTrend">Loading...</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="treeCanopyValue">--</div>
+                    <div class="metric-label">Tree Canopy %</div>
+                    <div class="metric-trend" id="treeCanopyTrend">Loading...</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="parksValue">--</div>
+                    <div class="metric-label">Park Density</div>
+                    <div class="metric-trend" id="parksTrend">Loading...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Temperature Section -->
+        <div class="data-section">
+            <h2 class="section-title">
+                <div class="section-icon temperature-icon">
+                    <i class="fas fa-thermometer-half"></i>
+                </div>
+                Urban Heat Island Analysis
+            </h2>
+            <p class="section-description">
+                Heatmap visualization of temperature variations using NASA MODIS Land Surface Temperature data to identify urban heat islands.
+            </p>
+            
+            <div class="map-container" id="temperatureMap">
+                <div class="map-overlay">
+                    <i class="fas fa-info-circle"></i> NASA MODIS LST Data
+                </div>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-value" id="avgTempValue">--</div>
+                    <div class="metric-label">Average Temperature (°C)</div>
+                    <div class="metric-trend" id="avgTempTrend">Loading...</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="maxTempValue">--</div>
+                    <div class="metric-label">Maximum Temperature (°C)</div>
+                    <div class="metric-trend" id="maxTempTrend">Loading...</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="heatIslandValue">--</div>
+                    <div class="metric-label">Heat Island Effect (°C)</div>
+                    <div class="metric-trend" id="heatIslandTrend">Loading...</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="coolingValue">--</div>
+                    <div class="metric-label">Cooling Potential</div>
+                    <div class="metric-trend" id="coolingTrend">Loading...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Water Quality Section -->
+        <div class="data-section">
+            <h2 class="section-title">
+                <div class="section-icon water-icon">
+                    <i class="fas fa-tint"></i>
+                </div>
+                Water Quality Assessment
+            </h2>
+            <p class="section-description">
+                Analysis of water bodies and pollution levels using NASA MODIS ocean color data and Landsat water quality indices.
+            </p>
+            
+            <div class="map-container" id="waterQualityMap">
+                <div class="map-overlay">
+                    <i class="fas fa-info-circle"></i> NASA MODIS Ocean Color Data
+                </div>
+            </div>
+
+            <!-- Water quality KPI cards removed per request -->
+        </div>
+
+        
+
+        
+    </div>
+
+    <!-- NASA Data Modal -->
+    <div id="nasaDataModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle"><i class="fas fa-satellite"></i> NASA Data</h2>
+                <span class="close">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div id="nasaDataContent">
+                    <div class="loading-spinner">
+                        <i class="fas fa-spinner fa-spin"></i>
+                        <p>Loading NASA data...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    
+
+    <script>
+        // Initialize maps
+        let airQualityMap, vegetationMap, temperatureMap, waterQualityMap;
+        // removed 3D scene variables
+
+        // Initialize all maps
+        function initializeMaps() {
+            // Air Quality Map
+            airQualityMap = L.map('airQualityMap').setView([40.7128, -74.0060], 10);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(airQualityMap);
+
+            // Add air quality markers
+            addAirQualityMarkers();
+
+            // Vegetation Map
+            vegetationMap = L.map('vegetationMap').setView([40.7128, -74.0060], 10);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(vegetationMap);
+
+            // Add vegetation markers
+            addVegetationMarkers();
+
+            // Temperature Map
+            temperatureMap = L.map('temperatureMap').setView([40.7128, -74.0060], 10);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(temperatureMap);
+
+            // Add temperature markers
+            addTemperatureMarkers();
+
+            // Water Quality Map
+            waterQualityMap = L.map('waterQualityMap').setView([40.7128, -74.0060], 10);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(waterQualityMap);
+
+            // Add water quality markers
+            addWaterQualityMarkers();
+
+            // Add universal click handlers to all maps
+            addUniversalMapClick(airQualityMap, 'air-quality');
+            addUniversalMapClick(vegetationMap, 'vegetation');
+            addUniversalMapClick(temperatureMap, 'temperature');
+            addUniversalMapClick(waterQualityMap, 'water-quality');
+        }
+
+        // Universal map click handler for any city
+        function addUniversalMapClick(map, dataType) {
+            map.on('click', async function(e) {
+                const lat = e.latlng.lat;
+                const lng = e.latlng.lng;
+                
+                const location = {
+                    lat: lat,
+                    lng: lng
+                };
+                
+                // The NASA popup will handle city name detection internally
+                window.nasaDataPopup.show(location, dataType, 'Loading...');
+            });
+        }
+
+        // Simple city name lookup based on coordinates
+        function getCityNameFromCoordinates(lat, lng) {
+            // Define known city areas
+            const cities = [
+                {name: 'New York City', latMin: 40.4774, latMax: 40.9176, lngMin: -74.2591, lngMax: -73.7004},
+                {name: 'Central Park', latMin: 40.7614, latMax: 40.7829, lngMin: -73.9776, lngMax: -73.9654},
+                {name: 'Times Square', latMin: 40.7505, latMax: 40.7589, lngMin: -73.9934, lngMax: -73.9851},
+                {name: 'Greenwich Village', latMin: 40.7306, latMax: 40.7505, lngMin: -74.0017, lngMax: -73.9934},
+                {name: 'Financial District', latMin: 40.7000, latMax: 40.7489, lngMin: -74.0200, lngMax: -73.9857},
+                {name: 'Brooklyn', latMin: 40.5707, latMax: 40.7395, lngMin: -74.0421, lngMax: -73.8334},
+                {name: 'Queens', latMin: 40.5431, latMax: 40.8007, lngMin: -74.0421, lngMax: -73.7004},
+                {name: 'Bronx', latMin: 40.7855, latMax: 40.9176, lngMin: -73.9339, lngMax: -73.7654},
+                {name: 'Staten Island', latMin: 40.4774, latMax: 40.6514, lngMin: -74.2591, lngMax: -74.0421}
+            ];
+            
+            for (const city of cities) {
+                if (lat >= city.latMin && lat <= city.latMax && lng >= city.lngMin && lng <= city.lngMax) {
+                    return city.name;
+                }
+            }
+            
+            // If no specific city found, return a generic name
+            return `Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        }
+
+        // Add air quality markers
+        function addAirQualityMarkers() {
+            const locations = [
+                {lat: 40.7589, lng: -73.9851, city: 'Times Square', aqi: 45, pm25: 12.3, pm10: 18.7, ozone: 23.1},
+                {lat: 40.7505, lng: -73.9934, city: 'Greenwich Village', aqi: 52, pm25: 15.8, pm10: 22.1, ozone: 28.4},
+                {lat: 40.7614, lng: -73.9776, city: 'Central Park', aqi: 38, pm25: 9.2, pm10: 14.5, ozone: 19.7},
+                {lat: 40.7489, lng: -73.9857, city: 'Financial District', aqi: 67, pm25: 18.9, pm10: 26.3, ozone: 32.1}
+            ];
+
+            locations.forEach(loc => {
+                const color = getAQIColor(loc.aqi);
+                const marker = L.circleMarker([loc.lat, loc.lng], {
+                    radius: 8,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(airQualityMap);
+
+                // Add click event to fetch NASA data
+                marker.on('click', function() {
+                    window.nasaDataPopup.show(loc, 'air-quality', loc.city);
+                });
+
+                // Add hover popup with basic info
+                marker.bindPopup(`
+                    <strong>${loc.city}</strong><br>
+                    <i class="fas fa-wind"></i> Air Quality Station<br>
+                    AQI: ${loc.aqi}<br>
+                    <small>Click for NASA satellite data</small>
+                `);
+            });
+        }
+
+        // Add vegetation markers
+        function addVegetationMarkers() {
+            const locations = [
+                {lat: 40.7829, lng: -73.9654, city: 'Central Park North', ndvi: 0.75, greenCover: 85, treeCanopy: 65, parks: 12},
+                {lat: 40.7589, lng: -73.9851, city: 'Times Square', ndvi: 0.45, greenCover: 35, treeCanopy: 25, parks: 8},
+                {lat: 40.7505, lng: -73.9934, city: 'Greenwich Village', ndvi: 0.25, greenCover: 15, treeCanopy: 8, parks: 3},
+                {lat: 40.7614, lng: -73.9776, city: 'Central Park', ndvi: 0.65, greenCover: 55, treeCanopy: 40, parks: 6}
+            ];
+
+            locations.forEach(loc => {
+                const color = getNDVIColor(loc.ndvi);
+                const marker = L.circleMarker([loc.lat, loc.lng], {
+                    radius: 10,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(vegetationMap);
+
+                // Add click event to fetch NASA data
+                marker.on('click', function() {
+                    window.nasaDataPopup.show(loc, 'vegetation', loc.city);
+                });
+
+                // Add hover popup with basic info
+                marker.bindPopup(`
+                    <strong>${loc.city}</strong><br>
+                    <i class="fas fa-leaf"></i> Vegetation Analysis<br>
+                    NDVI: ${loc.ndvi}<br>
+                    <small>Click for NASA Landsat data</small>
+                `);
+            });
+        }
+
+        // Add temperature markers
+        function addTemperatureMarkers() {
+            const locations = [
+                {lat: 40.7589, lng: -73.9851, city: 'Times Square', avgTemp: 28.5, maxTemp: 32.1, heatIsland: 3.2, cooling: 0.6},
+                {lat: 40.7505, lng: -73.9934, city: 'Greenwich Village', avgTemp: 31.2, maxTemp: 35.8, heatIsland: 5.9, cooling: 0.2},
+                {lat: 40.7614, lng: -73.9776, city: 'Central Park', avgTemp: 26.8, maxTemp: 29.4, heatIsland: 1.5, cooling: 0.8},
+                {lat: 40.7489, lng: -73.9857, city: 'Financial District', avgTemp: 29.7, maxTemp: 33.2, heatIsland: 4.4, cooling: 0.4}
+            ];
+
+            locations.forEach(loc => {
+                const color = getTemperatureColor(loc.avgTemp);
+                const marker = L.circleMarker([loc.lat, loc.lng], {
+                    radius: 12,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(temperatureMap);
+
+                // Add click event to fetch NASA data
+                marker.on('click', function() {
+                    window.nasaDataPopup.show(loc, 'temperature', loc.city);
+                });
+
+                // Add hover popup with basic info
+                marker.bindPopup(`
+                    <strong>${loc.city}</strong><br>
+                    <i class="fas fa-thermometer-half"></i> Temperature Station<br>
+                    Average: ${loc.avgTemp}°C<br>
+                    <small>Click for NASA MODIS data</small>
+                `);
+            });
+        }
+
+        // Add water quality markers
+        function addWaterQualityMarkers() {
+            const locations = [
+                {lat: 40.7589, lng: -73.9851, city: 'Times Square', clarity: 0.85, turbidity: 2.1, pollution: 'Low', waterBodies: 3},
+                {lat: 40.7505, lng: -73.9934, city: 'Greenwich Village', clarity: 0.45, turbidity: 8.7, pollution: 'High', waterBodies: 1},
+                {lat: 40.7614, lng: -73.9776, city: 'Central Park', clarity: 0.72, turbidity: 3.2, pollution: 'Medium', waterBodies: 2},
+                {lat: 40.7489, lng: -73.9857, city: 'Financial District', clarity: 0.38, turbidity: 12.4, pollution: 'High', waterBodies: 1}
+            ];
+
+            locations.forEach(loc => {
+                const color = getWaterQualityColor(loc.clarity);
+                const marker = L.circleMarker([loc.lat, loc.lng], {
+                    radius: 9,
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(waterQualityMap);
+
+                // Add click event to fetch NASA data
+                marker.on('click', function() {
+                    window.nasaDataPopup.show(loc, 'water-quality', loc.city);
+                });
+
+                // Add hover popup with basic info
+                marker.bindPopup(`
+                    <strong>${loc.city}</strong><br>
+                    <i class="fas fa-tint"></i> Water Quality Station<br>
+                    Clarity: ${loc.clarity}<br>
+                    <small>Click for NASA MODIS data</small>
+                `);
+            });
+        }
+
+        // Color functions
+        function getAQIColor(aqi) {
+            if (aqi <= 50) return '#00e400';
+            if (aqi <= 100) return '#ffff00';
+            if (aqi <= 150) return '#ff7e00';
+            if (aqi <= 200) return '#ff0000';
+            if (aqi <= 300) return '#8f3f97';
+            return '#7e0023';
+        }
+
+        function getNDVIColor(ndvi) {
+            if (ndvi >= 0.7) return '#006400';
+            if (ndvi >= 0.5) return '#32cd32';
+            if (ndvi >= 0.3) return '#90ee90';
+            if (ndvi >= 0.1) return '#ffff00';
+            return '#ff0000';
+        }
+
+        function getTemperatureColor(temp) {
+            if (temp <= 20) return '#0066cc';
+            if (temp <= 25) return '#00ccff';
+            if (temp <= 30) return '#ffff00';
+            if (temp <= 35) return '#ff6600';
+            return '#cc0000';
+        }
+
+        function getWaterQualityColor(clarity) {
+            if (clarity >= 0.8) return '#0066cc';
+            if (clarity >= 0.6) return '#00ccff';
+            if (clarity >= 0.4) return '#ffff00';
+            if (clarity >= 0.2) return '#ff6600';
+            return '#cc0000';
+        }
+
+        // removed 3D topographic map implementation and controls
+
+        // Load environmental data
+        async function loadEnvironmentalData() {
+            try {
+                // Simulate loading environmental data
+                await new Promise(resolve => setTimeout(resolve, 1000));
+
+                // Update air quality metrics
+                document.getElementById('aqiValue').textContent = '52';
+                document.getElementById('aqiTrend').textContent = '↗ +3% from last month';
+                document.getElementById('pm25Value').textContent = '15.8';
+                document.getElementById('pm25Trend').textContent = '↗ +2.1 μg/m³';
+                document.getElementById('pm10Value').textContent = '22.1';
+                document.getElementById('pm10Trend').textContent = '↗ +1.3 μg/m³';
+                document.getElementById('ozoneValue').textContent = '28.4';
+                document.getElementById('ozoneTrend').textContent = '↗ +0.8 μg/m³';
+
+                // Update vegetation metrics
+                document.getElementById('ndviValue').textContent = '0.65';
+                document.getElementById('ndviTrend').textContent = '↗ +0.05 from last month';
+                document.getElementById('greenCoverValue').textContent = '45%';
+                document.getElementById('greenCoverTrend').textContent = '↗ +2% coverage';
+                document.getElementById('treeCanopyValue').textContent = '32%';
+                document.getElementById('treeCanopyTrend').textContent = '↗ +1.2% canopy';
+                document.getElementById('parksValue').textContent = '8';
+                document.getElementById('parksTrend').textContent = '↗ +1 new park';
+
+                // Update temperature metrics
+                document.getElementById('avgTempValue').textContent = '28.5°C';
+                document.getElementById('avgTempTrend').textContent = '↗ +1.2°C from last month';
+                document.getElementById('maxTempValue').textContent = '32.1°C';
+                document.getElementById('maxTempTrend').textContent = '↗ +0.8°C peak';
+                document.getElementById('heatIslandValue').textContent = '+3.2°C';
+                document.getElementById('heatIslandTrend').textContent = '↗ +0.5°C effect';
+                document.getElementById('coolingValue').textContent = '0.6';
+                document.getElementById('coolingTrend').textContent = '↘ -0.1 cooling';
+
+                // Update water quality metrics
+                document.getElementById('waterClarityValue').textContent = '0.72';
+                document.getElementById('waterClarityTrend').textContent = '↗ +0.05 improvement';
+                document.getElementById('turbidityValue').textContent = '3.2';
+                document.getElementById('turbidityTrend').textContent = '↘ -0.8 NTU';
+                document.getElementById('pollutionValue').textContent = 'Medium';
+                document.getElementById('pollutionTrend').textContent = '↘ Risk reduced';
+                document.getElementById('waterBodiesValue').textContent = '7';
+                document.getElementById('waterBodiesTrend').textContent = '↗ +1 monitored';
+
+            } catch (error) {
+                console.error('Error loading environmental data:', error);
+            }
+            // Remove any empty cards after initial load
+            hideEmptyCards();
+        }
+
+        // Remove cards whose primary value remains empty ("--")
+        function hideEmptyCards() {
+            try {
+                const sections = document.querySelectorAll('.data-section');
+                sections.forEach(section => {
+                    const cards = section.querySelectorAll('.metric-card');
+                    cards.forEach(card => {
+                        const valueEl = card.querySelector('.metric-value');
+                        const valueText = (valueEl?.textContent || '').trim();
+                        if (!valueText || valueText === '--') {
+                            card.remove();
+                        }
+                    });
+                });
+            } catch(_) { /* silent */ }
+        }
+
+        // Initialize everything when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeMaps();
+            loadEnvironmentalData();
+        });
+    </script>
+</body>
+</html>

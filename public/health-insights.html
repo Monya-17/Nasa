@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Urban Health Insights - NASA Healthy Cities Platform</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/js/selection-bus.js?v=1"></script>
+    <script src="/js/nasa-popup.js?v=4"></script>
+    <script>
+        (function(){
+            async function handleSelection(selection){
+                try {
+                    const ctx = window.CitySelectionBus?.getCurrentPageContext() || 'health-insights';
+                    const nasaData = await window.CitySelectionBus?.fetchNasaGeneral(selection, ctx);
+                    if (typeof window.showCitySelection === 'function') {
+                        window.showCitySelection(selection.city);
+                    }
+                    if (typeof window.updateHealthFacts === 'function') {
+                        window.updateHealthFacts(selection.city, nasaData);
+                    }
+                    if (typeof window.updateDashboardCharts === 'function') {
+                        const canonical = (typeof window.getCanonicalCityName==='function') ? window.getCanonicalCityName(selection.city) : selection.city;
+                        window.updateDashboardCharts(canonical);
+                    }
+                    // Render inline NASA data panel
+                    try {
+                        const panel = document.getElementById('nasaInline');
+                        const content = document.getElementById('nasaInlineContent');
+                        if (panel && content && nasaData) {
+                            panel.style.display = 'block';
+                            const pm25 = nasaData?.airQuality?.pm25Estimate ?? nasaData?.pm25Estimate ?? '--';
+                            const ndvi = nasaData?.vegetation?.ndvi ?? nasaData?.ndvi ?? '--';
+                            const lst = nasaData?.temperature?.lst ?? nasaData?.lst ?? '--';
+                            const water = nasaData?.waterQuality?.status ?? '--';
+                            const ts = nasaData?.timestamp ? new Date(nasaData.timestamp).toLocaleString() : '';
+                            content.innerHTML = `
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;">
+                                    <div style="background:rgba(255,255,255,0.05);padding:16px;border-radius:12px;">
+                                        <div style="color:#a0aec0;">City</div>
+                                        <div style="font-weight:600;">${selection.city}</div>
+                                    </div>
+                                    <div style="background:rgba(255,255,255,0.05);padding:16px;border-radius:12px;">
+                                        <div style="color:#a0aec0;">Coordinates</div>
+                                        <div style="font-weight:600;">${(selection.lat??0).toFixed ? selection.lat.toFixed(4) : selection.lat}, ${(selection.lng??0).toFixed ? selection.lng.toFixed(4) : selection.lng}</div>
+                                    </div>
+                                    <div style="background:rgba(255,255,255,0.05);padding:16px;border-radius:12px;">
+                                        <div style="color:#a0aec0;">Air (PM2.5)</div>
+                                        <div style="font-weight:600;">${pm25}</div>
+                                    </div>
+                                    <div style="background:rgba(255,255,255,0.05);padding:16px;border-radius:12px;">
+                                        <div style="color:#a0aec0;">NDVI</div>
+                                        <div style="font-weight:600;">${ndvi}</div>
+                                    </div>
+                                    <div style="background:rgba(255,255,255,0.05);padding:16px;border-radius:12px;">
+                                        <div style="color:#a0aec0;">Temperature (°C)</div>
+                                        <div style="font-weight:600;">${lst}</div>
+                                    </div>
+                                    <div style="background:rgba(255,255,255,0.05);padding:16px;border-radius:12px;">
+                                        <div style="color:#a0aec0;">Water Quality</div>
+                                        <div style="font-weight:600;">${water}</div>
+                                    </div>
+                                </div>
+                                <div style="margin-top:12px;color:#a0aec0;font-size:0.9rem;">Data Source: https://api.nasa.gov/ ${ts ? '• '+ts : ''}</div>
+                            `;
+                        }
+                    } catch(_) {}
+
+                    // Render consolidated city overview
+                    try {
+                        const cityOverview = document.getElementById('cityOverview');
+                        const grid = document.getElementById('cityOverviewGrid');
+                        if (cityOverview && grid) {
+                            const city = selection.city;
+                            const facts = {
+                                pm25: nasaData?.airQuality?.pm25Estimate ?? nasaData?.pm25Estimate ?? '--',
+                                ndvi: nasaData?.vegetation?.ndvi ?? nasaData?.ndvi ?? '--',
+                                temp: nasaData?.temperature?.lst ?? nasaData?.lst ?? '--',
+                                water: nasaData?.waterQuality?.status ?? '--'
+                            };
+                            const rec = (window.getHealthRecommendationsForCity && typeof window.getHealthRecommendationsForCity==='function') ? window.getHealthRecommendationsForCity(city) : null;
+                            const items = [];
+                            const nameEl = document.getElementById('cityOverviewName');
+                            const coordsEl = document.getElementById('cityOverviewCoords');
+                            if (nameEl) nameEl.textContent = `City: ${city}`;
+                            if (coordsEl) coordsEl.textContent = `Coordinates: ${(selection.lat??'') && (selection.lng??'') ? `${selection.lat.toFixed ? selection.lat.toFixed(4):selection.lat}, ${selection.lng.toFixed ? selection.lng.toFixed(4):selection.lng}`: '--'}`;
+                            items.push(`<div class="overview-card"><div class="overview-title">Air Quality</div><div class="overview-item">PM2.5: ${facts.pm25}</div></div>`);
+                            items.push(`<div class="overview-card"><div class="overview-title">Vegetation</div><div class="overview-item">NDVI: ${facts.ndvi}</div></div>`);
+                            items.push(`<div class="overview-card"><div class="overview-title">Temperature</div><div class="overview-item">LST: ${facts.temp}°C</div></div>`);
+                            if (rec) {
+                                items.push(`<div class="overview-card"><div class="overview-title">Recommendations</div><div class="overview-item">${rec.join('<br>')}</div></div>`);
+                            }
+                            grid.innerHTML = items.join('');
+                            cityOverview.style.display = 'block';
+                        }
+                    } catch(_) {}
+                } catch(e) { /* silent */ }
+            }
+
+            window.addEventListener('city-selected', (e)=> handleSelection(e.detail));
+
+            document.addEventListener('DOMContentLoaded', ()=>{
+                const last = window.CitySelectionBus?.getSelection();
+                if (last) {
+                    handleSelection(last);
+                }
+            });
+        })();
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f1419 0%, #1a2332 50%, #2d3748 100%);
+            min-height: 100vh;
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        /* Navigation */
+        .navbar {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            background: rgba(15, 20, 25, 0.95);
+            backdrop-filter: blur(20px);
+            z-index: 1000;
+            padding: 1rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .nav-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 2rem;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .logo i {
+            margin-right: 0.5rem;
+            color: #00d4ff;
+        }
+
+        .nav-links {
+            display: flex;
+            list-style: none;
+            gap: 2rem;
+        }
+
+        .nav-links a {
+            color: #ffffff;
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.3s ease;
+            position: relative;
+        }
+
+        .nav-links a:hover {
+            color: #00d4ff;
+        }
+
+        .nav-links a::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: #00d4ff;
+            transition: width 0.3s ease;
+        }
+
+        .nav-links a:hover::after {
+            width: 100%;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 100px 20px 20px;
+        }
+
+        .page-header {
+            text-align: center;
+            margin-bottom: 60px;
+            color: white;
+        }
+
+        .page-header h1 {
+            font-size: 3rem;
+            font-weight: 800;
+            margin-bottom: 20px;
+            background: linear-gradient(135deg, #ffffff 0%, #00d4ff 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .page-header p {
+            font-size: 1.3rem;
+            opacity: 0.9;
+            max-width: 800px;
+            margin: 0 auto;
+            line-height: 1.6;
+        }
+
+        .nasa-badge {
+            display: inline-block;
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 0.9rem;
+            margin-top: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        /* Health Impact Section */
+        .health-impact {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        .section-title {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .section-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            color: white;
+        }
+
+        .health-icon { background: linear-gradient(135deg, #ff6b6b, #ee5a24); }
+        .environment-icon { background: linear-gradient(135deg, #00b894, #00a085); }
+        .solution-icon { background: linear-gradient(135deg, #74b9ff, #0984e3); }
+
+        .health-facts {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 30px;
+            margin: 30px 0;
+        }
+
+        .health-fact {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .health-fact:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .fact-icon {
+            width: 60px;
+            height: 60px;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            margin-bottom: 20px;
+        }
+
+        .pollution-icon { background: linear-gradient(135deg, #ff6b6b, #ee5a24); }
+        .green-icon { background: linear-gradient(135deg, #00b894, #00a085); }
+        .heat-icon { background: linear-gradient(135deg, #fd79a8, #e84393); }
+
+        .fact-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: #ffffff;
+            margin-bottom: 15px;
+        }
+
+        .fact-description {
+            color: #a0aec0;
+            line-height: 1.6;
+            font-size: 1rem;
+        }
+
+        /* Dashboard Section */
+        .dashboard-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 30px;
+            margin-top: 30px;
+        }
+
+        .chart-container {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .chart-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #ffffff;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .chart-canvas {
+            max-height: 300px;
+        }
+
+        /* Healthy City Plan Section */
+        .city-plan-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        .plan-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px;
+            margin: 30px 0;
+        }
+
+        .plan-item {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: transform 0.3s ease;
+            text-align: center;
+        }
+
+        .plan-item:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .plan-icon {
+            font-size: 2.5rem;
+            margin-bottom: 15px;
+        }
+
+        .plan-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #ffffff;
+            margin-bottom: 10px;
+        }
+
+        .plan-description {
+            color: #a0aec0;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+
+        .priority-high { border-left: 4px solid #ff6b6b; }
+        .priority-medium { border-left: 4px solid #ffa726; }
+        .priority-low { border-left: 4px solid #00b894; }
+
+        /* Interactive Map */
+        .map-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        .map-container {
+            height: 600px;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .map-overlay {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            z-index: 1000;
+        }
+
+        .map-legend {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #ffffff;
+            font-size: 0.9rem;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+        }
+
+        /* NASA Integration */
+        .nasa-integration {
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 15px;
+            padding: 30px;
+            margin-top: 30px;
+        }
+
+        .nasa-integration h3 {
+            color: #00d4ff;
+            margin-bottom: 20px;
+            font-size: 1.3rem;
+        }
+
+        /* City Overview */
+        .city-overview {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 40px;
+            margin-bottom: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+        .city-overview-header { display:flex; align-items:center; justify-content:space-between; margin-bottom: 20px; }
+        .city-overview-title { display:flex; align-items:center; gap:12px; font-size:1.6rem; font-weight:800; }
+        .city-badge { padding:6px 12px; border-radius:999px; border:1px solid rgba(0,212,255,0.35); background: rgba(0,212,255,0.1); color:#e6faff; font-size:0.95rem; }
+        .city-coords { color:#a0aec0; font-size:0.95rem; }
+        .overview-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap:20px; }
+        .overview-card { background: rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:16px; }
+        .overview-title { font-weight:700; margin-bottom:8px; color:#00d4ff; }
+        .overview-item { margin:6px 0; color:#e6faff; }
+        .overview-small { color:#a0aec0; font-size:0.9rem; }
+
+        .nasa-features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .nasa-feature {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
+        }
+
+        .nasa-feature-icon {
+            font-size: 2rem;
+            color: #00d4ff;
+            margin-bottom: 10px;
+        }
+
+        .nasa-feature-title {
+            font-weight: 600;
+            color: #ffffff;
+            margin-bottom: 5px;
+        }
+
+        .nasa-feature-desc {
+            color: #a0aec0;
+            font-size: 0.9rem;
+        }
+
+        /* City Selection Styles */
+        .city-selection {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.1) 0%, rgba(0, 184, 148, 0.1) 100%);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 20px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            animation: slideIn 0.5s ease-out;
+        }
+
+        .selected-city-info h3 {
+            color: #00d4ff;
+            margin-bottom: 1rem;
+            font-size: 1.5rem;
+        }
+
+        .selected-city-info p {
+            color: #a0aec0;
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Dynamic Health Facts */
+        .health-fact.dynamic {
+            transition: all 0.3s ease;
+        }
+
+        .health-fact.dynamic:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 212, 255, 0.2);
+        }
+
+        /* Dynamic Dashboard */
+        .dashboard.dynamic {
+            transition: all 0.3s ease;
+        }
+
+        .chart-container.dynamic {
+            transition: all 0.3s ease;
+        }
+
+        /* AI Robot Floating Icon */
+        .ai-robot {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: rgba(0, 212, 255, 0.12);
+            border: 1px solid rgba(0, 212, 255, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #00d4ff;
+            box-shadow: 0 8px 24px rgba(0, 212, 255, 0.25);
+            cursor: pointer;
+            z-index: 1100;
+            backdrop-filter: blur(8px);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+
+        .ai-robot:hover {
+            transform: translateY(-2px);
+            background: rgba(0, 212, 255, 0.18);
+            box-shadow: 0 12px 30px rgba(0, 212, 255, 0.35);
+        }
+
+        .ai-robot i {
+            font-size: 1.25rem;
+        }
+
+        /* Modal Styles */
+        .modal {
+            position: fixed;
+            z-index: 10000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+        }
+
+        .modal-content {
+            background: linear-gradient(135deg, #0c0c0c 0%, #1a1a2e 50%, #16213e 100%);
+            margin: 5% auto;
+            padding: 0;
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 20px;
+            width: 90%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 212, 255, 0.3);
+        }
+
+        .modal-header {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.1) 0%, rgba(0, 184, 148, 0.1) 100%);
+            padding: 20px 30px;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 20px 20px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-header h2 {
+            color: #00d4ff;
+            margin: 0;
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .close {
+            color: #a0aec0;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: color 0.3s ease;
+        }
+
+        .close:hover {
+            color: #00d4ff;
+        }
+
+        .modal-body {
+            padding: 30px;
+        }
+
+        .loading-spinner {
+            text-align: center;
+            padding: 40px;
+            color: #a0aec0;
+        }
+
+        .loading-spinner i {
+            font-size: 2rem;
+            color: #00d4ff;
+            margin-bottom: 15px;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .page-header h1 {
+                font-size: 2rem;
+            }
+
+            .nav-links {
+                display: none;
+            }
+
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .map-container {
+                height: 400px;
+            }
+
+            .health-facts {
+                grid-template-columns: 1fr;
+            }
+
+            .plan-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="logo">
+                <i class="fas fa-satellite"></i>
+                NASA Healthy Cities
+            </div>
+                <ul class="nav-links">
+                    <li><a href="/">Home</a></li>
+                    <li><a href="/environmental-data">Environmental Data</a></li>
+                    <li><a href="/health-insights">Health Insights</a></li>
+                    <li><a href="/resources">Resources</a></li>
+                </ul>
+        </div>
+    </nav>
+
+    <div class="container">
+        <!-- Page Header -->
+        <div class="page-header">
+            <h1>How Does the Environment Affect Our Health?</h1>
+            <p>
+                Connecting NASA satellite data with human health outcomes to create actionable insights for building healthier cities. 
+                Our platform analyzes environmental factors and their impact on community health to guide smart urban planning decisions.
+            </p>
+            <div class="nasa-badge">
+                <i class="fas fa-rocket"></i> NASA Space Apps Challenge 2025 - Health & Environment Integration
+            </div>
+        </div>
+
+        <!-- Interactive Priority Map -->
+        <div class="map-section">
+            <h2 class="section-title">
+                <div class="section-icon solution-icon">
+                    <i class="fas fa-globe-americas"></i>
+                </div>
+                Interactive Healthy City Priority Map
+            </h2>
+            
+            <div class="map-container" id="priorityMap">
+                <div class="map-overlay">
+                    <i class="fas fa-info-circle"></i> NASA Data-Driven Priority Zones
+                </div>
+            </div>
+
+            <div class="map-legend">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff6b6b;"></div>
+                    <span>High Priority</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ffa726;"></div>
+                    <span>Medium Priority</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #00b894;"></div>
+                    <span>Low Priority</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #00d4ff;"></div>
+                    <span>NASA Monitoring</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- City Selection Indicator -->
+        <div class="city-selection" id="citySelection" style="display: none;">
+            <div class="selected-city-info">
+                <h3><i class="fas fa-map-marker-alt"></i> Selected City: <span id="selectedCityName">None</span></h3>
+                <p id="selectedCityDescription">Click on any area of the map above to view city-specific health insights and environmental data.</p>
+            </div>
+        </div>
+
+        <!-- Consolidated City Overview -->
+        <div class="city-overview" id="cityOverview" style="display:none;">
+            <div class="city-overview-header">
+                <div class="city-overview-title">
+                    <div class="section-icon environment-icon">
+                        <i class="fas fa-city"></i>
+                    </div>
+                    <span>City Overview</span>
+                </div>
+                <div class="city-badge" id="cityOverviewName">City: --</div>
+            </div>
+            <div class="city-coords" id="cityOverviewCoords">Coordinates: --</div>
+            <div class="overview-grid" id="cityOverviewGrid" style="margin-top:16px;"></div>
+        </div>
+
+        <!-- Health Impact Facts -->
+        <div class="health-impact">
+            <h2 class="section-title">
+                <div class="section-icon health-icon">
+                    <i class="fas fa-heartbeat"></i>
+                </div>
+                Environmental Health Connections
+            </h2>
+            
+            <div class="health-facts">
+                <div class="health-fact dynamic" id="pollutionFact">
+                    <div class="fact-icon pollution-icon">
+                        <i class="fas fa-lungs"></i>
+                    </div>
+                    <h3 class="fact-title">Air Pollution & Respiratory Health</h3>
+                    <p class="fact-description" id="pollutionDescription">
+                        Increased pollution raises respiratory diseases by 15-20% in urban areas. 
+                        NASA MODIS aerosol data shows direct correlation between PM2.5 levels and asthma hospitalizations.
+                    </p>
+                </div>
+
+                <div class="health-fact dynamic" id="greenFact">
+                    <div class="fact-icon green-icon">
+                        <i class="fas fa-running"></i>
+                    </div>
+                    <h3 class="fact-title">Green Spaces & Physical Activity</h3>
+                    <p class="fact-description" id="greenDescription">
+                        Lack of green spaces reduces physical activity by 30%. 
+                        NASA Landsat NDVI data reveals neighborhoods with higher vegetation coverage have 25% lower obesity rates.
+                    </p>
+                </div>
+
+                <div class="health-fact dynamic" id="heatFact">
+                    <div class="fact-icon heat-icon">
+                        <i class="fas fa-thermometer-full"></i>
+                    </div>
+                    <h3 class="fact-title">Heat Stress & Vulnerable Populations</h3>
+                    <p class="fact-description" id="heatDescription">
+                        High temperatures cause heat stress, especially for the elderly. 
+                        NASA MODIS LST data shows urban heat islands increase heat-related deaths by 40% during summer months.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        
+
+        <!-- Health Dashboard -->
+        <div class="dashboard-section dynamic" id="healthDashboard">
+            <h2 class="section-title">
+                <div class="section-icon environment-icon">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+                Health-Environment Correlation Dashboard
+            </h2>
+            
+            <div class="charts-grid">
+                <div class="chart-container dynamic" id="airQualityChartContainer">
+                    <h3 class="chart-title">Air Quality vs Respiratory Cases</h3>
+                    <canvas id="airQualityChart" class="chart-canvas"></canvas>
+                </div>
+
+                <div class="chart-container dynamic" id="neighborhoodChartContainer">
+                    <h3 class="chart-title">Neighborhood Health Comparison</h3>
+                    <canvas id="neighborhoodChart" class="chart-canvas"></canvas>
+                </div>
+
+                <div class="chart-container dynamic" id="temperatureChartContainer">
+                    <h3 class="chart-title">Temperature vs Heat Stress Cases</h3>
+                    <canvas id="temperatureChart" class="chart-canvas"></canvas>
+                </div>
+
+                <div class="chart-container dynamic" id="greenSpaceChartContainer">
+                    <h3 class="chart-title">Green Space vs Physical Activity</h3>
+                    <canvas id="greenSpaceChart" class="chart-canvas"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Healthy City Plan -->
+        <div class="city-plan-section">
+            <h2 class="section-title">
+                <div class="section-icon solution-icon">
+                    <i class="fas fa-map-marked-alt"></i>
+                </div>
+                Roadmap Towards a Healthy City
+            </h2>
+            
+            <div class="plan-grid">
+                <div class="plan-item priority-high">
+                    <div class="plan-icon">🌳</div>
+                    <h3 class="plan-title">Areas Needing Afforestation</h3>
+                    <p class="plan-description">
+                        High-priority zones identified through NASA Landsat data showing low NDVI values. 
+                        Target: Increase tree canopy by 30% in next 5 years.
+                    </p>
+                </div>
+
+                <div class="plan-item priority-medium">
+                    <div class="plan-icon">🏥</div>
+                    <h3 class="plan-title">Suitable Health Center Locations</h3>
+                    <p class="plan-description">
+                        Strategic placement based on NASA population density and environmental risk factors. 
+                        Focus on underserved areas with high pollution exposure.
+                    </p>
+                </div>
+
+                <div class="plan-item priority-high">
+                    <div class="plan-icon">☀️</div>
+                    <h3 class="plan-title">High Temperature Exposure Areas</h3>
+                    <p class="plan-description">
+                        NASA MODIS LST data identifies urban heat islands requiring immediate cooling interventions. 
+                        Priority: Install green roofs and cooling centers.
+                    </p>
+                </div>
+
+                <div class="plan-item priority-medium">
+                    <div class="plan-icon">💧</div>
+                    <h3 class="plan-title">Water Network Improvements</h3>
+                    <p class="plan-description">
+                        NASA MODIS ocean color data reveals water quality issues in specific neighborhoods. 
+                        Target: Upgrade infrastructure in high-risk areas.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        
+    </div>
+
+    <!-- NASA Data Modal -->
+    <div id="nasaDataModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle"><i class="fas fa-satellite"></i> NASA Data</h2>
+                <span class="close">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div id="nasaDataContent">
+                    <div class="loading-spinner">
+                        <i class="fas fa-spinner fa-spin"></i>
+                        <p>Loading NASA data...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    
+
+    <script>
+        // Initialize priority map
+        let priorityMap;
+
+        function initializePriorityMap() {
+            priorityMap = L.map('priorityMap').setView([40.7128, -74.0060], 11);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(priorityMap);
+
+            // Add priority zones
+            addPriorityZones();
+        }
+
+        function addPriorityZones() {
+            const zones = [
+                {
+                    name: 'Central Park Area',
+                    coords: [[40.7829, -73.9654], [40.7829, -73.9776], [40.7614, -73.9776], [40.7614, -73.9654]],
+                    priority: 'low',
+                    color: '#00b894',
+                    description: 'High vegetation coverage, good air quality'
+                },
+                {
+                    name: 'Times Square District',
+                    coords: [[40.7589, -73.9851], [40.7589, -73.9934], [40.7505, -73.9934], [40.7505, -73.9851]],
+                    priority: 'high',
+                    color: '#ff6b6b',
+                    description: 'High pollution, heat island effect, needs intervention'
+                },
+                {
+                    name: 'Financial District',
+                    coords: [[40.7489, -73.9857], [40.7489, -73.9934], [40.7405, -73.9934], [40.7405, -73.9857]],
+                    priority: 'medium',
+                    color: '#ffa726',
+                    description: 'Moderate environmental stress, monitoring required'
+                },
+                {
+                    name: 'Greenwich Village',
+                    coords: [[40.7505, -73.9934], [40.7505, -74.0017], [40.7421, -74.0017], [40.7421, -73.9934]],
+                    priority: 'medium',
+                    color: '#ffa726',
+                    description: 'Mixed environmental conditions, targeted improvements needed'
+                }
+            ];
+
+            zones.forEach(zone => {
+                const polygon = L.polygon(zone.coords, {
+                    color: zone.color,
+                    weight: 2,
+                    opacity: 0.8,
+                    fillColor: zone.color,
+                    fillOpacity: 0.3
+                }).addTo(priorityMap);
+
+                polygon.bindPopup(`
+                    <strong>${zone.name}</strong><br>
+                    Priority: ${zone.priority.toUpperCase()}<br>
+                    ${zone.description}
+                `);
+
+                // Add click event for detailed analysis
+                polygon.on('click', function(e) {
+                    // Prevent triggering the map's universal click handler
+                    if (e && L && L.DomEvent) { L.DomEvent.stopPropagation(e); }
+                    // Emit selection without popup
+                    if (window.CitySelectionBus) {
+                        const center = polygon.getBounds().getCenter();
+                        window.CitySelectionBus.emit('city-selected', { lat: center.lat, lng: center.lng, city: zone.name });
+                    }
+                });
+            });
+
+            // Add NASA monitoring stations
+            const nasaStations = [
+                {lat: 40.7589, lng: -73.9851, name: 'NASA Air Quality Station'},
+                {lat: 40.7614, lng: -73.9776, name: 'NASA Vegetation Monitor'},
+                {lat: 40.7505, lng: -73.9934, name: 'NASA Temperature Sensor'},
+                {lat: 40.7489, lng: -73.9857, name: 'NASA Water Quality Monitor'}
+            ];
+
+            nasaStations.forEach(station => {
+                const marker = L.circleMarker([station.lat, station.lng], {
+                    radius: 8,
+                    fillColor: '#00d4ff',
+                    color: '#ffffff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(priorityMap);
+
+                // Add click event to fetch NASA data inline
+                marker.on('click', function(e) {
+                    // Prevent triggering the map's universal click handler
+                    if (e && L && L.DomEvent) { L.DomEvent.stopPropagation(e); }
+                    if (window.CitySelectionBus) {
+                        window.CitySelectionBus.emit('city-selected', { lat: station.lat, lng: station.lng, city: station.name });
+                    }
+                });
+
+                // Add hover popup with basic info
+                marker.bindPopup(`
+                    <strong>${station.name}</strong><br>
+                    <i class="fas fa-satellite"></i> NASA Monitoring Station<br>
+                    <small>Click for real-time data</small>
+                `);
+            });
+
+            // Add universal click handler for any location on the map
+            priorityMap.on('click', async function(e) {
+                const lat = e.latlng.lat;
+                const lng = e.latlng.lng;
+                
+                const location = {
+                    lat: lat,
+                    lng: lng
+                };
+                
+                // Show inline data instead of popup
+                if (window.CitySelectionBus) {
+                    window.CitySelectionBus.emit('city-selected', { lat, lng, city: getCityNameFromCoordinates(lat, lng) });
+                }
+            });
+        }
+
+        // Simple city name lookup based on coordinates
+        function getCityNameFromCoordinates(lat, lng) {
+            // Define known city areas
+            const cities = [
+                {name: 'New York City', latMin: 40.4774, latMax: 40.9176, lngMin: -74.2591, lngMax: -73.7004},
+                {name: 'Central Park', latMin: 40.7614, latMax: 40.7829, lngMin: -73.9776, lngMax: -73.9654},
+                {name: 'Times Square', latMin: 40.7505, latMax: 40.7589, lngMin: -73.9934, lngMax: -73.9851},
+                {name: 'Greenwich Village', latMin: 40.7306, latMax: 40.7505, lngMin: -74.0017, lngMax: -73.9934},
+                {name: 'Financial District', latMin: 40.7000, latMax: 40.7489, lngMin: -74.0200, lngMax: -73.9857},
+                {name: 'Brooklyn', latMin: 40.5707, latMax: 40.7395, lngMin: -74.0421, lngMax: -73.8334},
+                {name: 'Queens', latMin: 40.5431, latMax: 40.8007, lngMin: -74.0421, lngMax: -73.7004},
+                {name: 'Bronx', latMin: 40.7855, latMax: 40.9176, lngMin: -73.9339, lngMax: -73.7654},
+                {name: 'Staten Island', latMin: 40.4774, latMax: 40.6514, lngMin: -74.2591, lngMax: -74.0421}
+            ];
+            
+            for (const city of cities) {
+                if (lat >= city.latMin && lat <= city.latMax && lng >= city.lngMin && lng <= city.lngMax) {
+                    return city.name;
+                }
+            }
+            
+            // If no specific city found, return a generic name
+            return `Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        }
+
+        function showZoneAnalysis(zone) {
+            // Create modal for zone analysis
+            const modal = document.createElement('div');
+            modal.style.cssText = `
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                background: rgba(0, 0, 0, 0.8);
+                z-index: 10000;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                backdrop-filter: blur(10px);
+            `;
+
+            const modalContent = document.createElement('div');
+            modalContent.style.cssText = `
+                background: linear-gradient(135deg, #0f1419 0%, #1a2332 100%);
+                border-radius: 20px;
+                padding: 40px;
+                max-width: 600px;
+                width: 90%;
+                max-height: 80vh;
+                overflow-y: auto;
+                border: 1px solid rgba(0, 212, 255, 0.3);
+                box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+            `;
+
+            modalContent.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+                    <h2 style="color: #00d4ff; font-size: 1.8rem; margin: 0;">
+                        <i class="fas fa-map-marked-alt"></i> ${zone.name} Analysis
+                    </h2>
+                    <button onclick="this.closest('.modal').remove()" style="
+                        background: none;
+                        border: none;
+                        color: #ffffff;
+                        font-size: 1.5rem;
+                        cursor: pointer;
+                        padding: 5px;
+                    ">×</button>
+                </div>
+                
+                <div style="color: #ffffff;">
+                    <div style="background: rgba(255, 255, 255, 0.05); border-radius: 15px; padding: 25px; margin-bottom: 20px;">
+                        <h3 style="color: #00d4ff; margin-bottom: 15px;">Priority Level: ${zone.priority.toUpperCase()}</h3>
+                        <p style="color: #a0aec0; margin-bottom: 20px;">${zone.description}</p>
+                    </div>
+                    
+                    <div style="background: rgba(0, 212, 255, 0.1); border: 1px solid rgba(0, 212, 255, 0.3); border-radius: 15px; padding: 20px;">
+                        <h4 style="color: #00d4ff; margin-bottom: 15px;">
+                            <i class="fas fa-rocket"></i> NASA Data Insights
+                        </h4>
+                        <div style="color: #a0aec0; font-size: 0.9rem;">
+                            <p><strong>Air Quality:</strong> ${zone.priority === 'high' ? 'Poor - Immediate Action Required' : zone.priority === 'medium' ? 'Moderate - Monitoring Required' : 'Good - Maintain Status'}</p>
+                            <p><strong>Vegetation:</strong> ${zone.priority === 'high' ? 'Low NDVI - Afforestation Needed' : zone.priority === 'medium' ? 'Moderate Coverage - Targeted Improvements' : 'High Coverage - Model Area'}</p>
+                            <p><strong>Temperature:</strong> ${zone.priority === 'high' ? 'Heat Island Effect - Cooling Required' : zone.priority === 'medium' ? 'Moderate Heat - Monitoring' : 'Cool Zone - Natural Cooling'}</p>
+                            <p><strong>Recommendations:</strong> ${getRecommendations(zone.priority)}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            modal.className = 'modal';
+            modal.appendChild(modalContent);
+            document.body.appendChild(modal);
+
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    modal.remove();
+                }
+            });
+        }
+
+        function getRecommendations(priority) {
+            switch(priority) {
+                case 'high':
+                    return 'Immediate afforestation, cooling centers, air quality improvements, health monitoring';
+                case 'medium':
+                    return 'Targeted green infrastructure, enhanced monitoring, community health programs';
+                case 'low':
+                    return 'Maintain current conditions, serve as model for other areas, continued monitoring';
+                default:
+                    return 'Further analysis required';
+            }
+        }
+
+        // Provide recommendations list for overview based on cityData mapping
+        function getHealthRecommendationsForCity(cityName) {
+            const city = cityData[cityName] || cityData['New York City'];
+            if (!city || !city.recommendations) return null;
+            const r = city.recommendations;
+            return [r.afforestation, r.healthCenters, r.cooling, r.water].filter(Boolean);
+        }
+
+        // Initialize charts
+        function initializeCharts() {
+            // Air Quality vs Respiratory Cases Chart
+            const airQualityCtx = document.getElementById('airQualityChart').getContext('2d');
+            new Chart(airQualityCtx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: 'Respiratory Cases vs PM2.5',
+                        data: [
+                            {x: 10, y: 15},
+                            {x: 15, y: 25},
+                            {x: 20, y: 35},
+                            {x: 25, y: 45},
+                            {x: 30, y: 55},
+                            {x: 35, y: 65}
+                        ],
+                        backgroundColor: 'rgba(255, 107, 107, 0.6)',
+                        borderColor: '#ff6b6b',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#ffffff' }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'PM2.5 (μg/m³)', color: '#ffffff' },
+                            ticks: { color: '#a0aec0' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        y: {
+                            title: { display: true, text: 'Respiratory Cases', color: '#ffffff' },
+                            ticks: { color: '#a0aec0' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        }
+                    }
+                }
+            });
+
+            // Neighborhood Health Comparison Chart
+            const neighborhoodCtx = document.getElementById('neighborhoodChart').getContext('2d');
+            new Chart(neighborhoodCtx, {
+                type: 'radar',
+                data: {
+                    labels: ['Air Quality', 'Green Space', 'Temperature', 'Water Quality', 'Health Index'],
+                    datasets: [
+                        {
+                            label: 'Central Park',
+                            data: [85, 95, 70, 80, 90],
+                            backgroundColor: 'rgba(0, 184, 148, 0.2)',
+                            borderColor: '#00b894',
+                            borderWidth: 2
+                        },
+                        {
+                            label: 'Times Square',
+                            data: [45, 30, 40, 60, 50],
+                            backgroundColor: 'rgba(255, 107, 107, 0.2)',
+                            borderColor: '#ff6b6b',
+                            borderWidth: 2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#ffffff' }
+                        }
+                    },
+                    scales: {
+                        r: {
+                            ticks: { color: '#a0aec0' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            pointLabels: { color: '#ffffff' }
+                        }
+                    }
+                }
+            });
+
+            // Temperature vs Heat Stress Chart
+            const temperatureCtx = document.getElementById('temperatureChart').getContext('2d');
+            new Chart(temperatureCtx, {
+                type: 'line',
+                data: {
+                    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+                    datasets: [
+                        {
+                            label: 'Average Temperature (°C)',
+                            data: [2, 4, 8, 14, 19, 24, 27, 26, 22, 16, 10, 5],
+                            backgroundColor: 'rgba(253, 121, 168, 0.2)',
+                            borderColor: '#fd79a8',
+                            borderWidth: 2,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Heat Stress Cases',
+                            data: [0, 0, 2, 5, 12, 25, 45, 38, 18, 8, 2, 0],
+                            backgroundColor: 'rgba(255, 107, 107, 0.2)',
+                            borderColor: '#ff6b6b',
+                            borderWidth: 2,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#ffffff' }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { color: '#a0aec0' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            title: { display: true, text: 'Temperature (°C)', color: '#ffffff' },
+                            ticks: { color: '#a0aec0' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            title: { display: true, text: 'Heat Stress Cases', color: '#ffffff' },
+                            ticks: { color: '#a0aec0' },
+                            grid: { drawOnChartArea: false }
+                        }
+                    }
+                }
+            });
+
+            // Green Space vs Physical Activity Chart
+            const greenSpaceCtx = document.getElementById('greenSpaceChart').getContext('2d');
+            new Chart(greenSpaceCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['Low NDVI', 'Medium NDVI', 'High NDVI'],
+                    datasets: [{
+                        label: 'Physical Activity Hours/Week',
+                        data: [2.5, 4.2, 6.8],
+                        backgroundColor: [
+                            'rgba(255, 107, 107, 0.6)',
+                            'rgba(255, 167, 38, 0.6)',
+                            'rgba(0, 184, 148, 0.6)'
+                        ],
+                        borderColor: [
+                            '#ff6b6b',
+                            '#ffa726',
+                            '#00b894'
+                        ],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#ffffff' }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { color: '#a0aec0' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        y: {
+                            title: { display: true, text: 'Hours/Week', color: '#ffffff' },
+                            ticks: { color: '#a0aec0' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // City-specific data for dynamic updates
+        const cityData = {
+            'New York City': {
+                pollution: {
+                    pm25: 12.3,
+                    respiratoryIncrease: 18,
+                    description: 'NYC shows 18% higher respiratory disease rates due to elevated PM2.5 levels from traffic and industrial sources.'
+                },
+                green: {
+                    ndvi: 0.45,
+                    activityReduction: 25,
+                    description: 'NYC neighborhoods with limited green space show 25% reduced physical activity levels.'
+                },
+                heat: {
+                    temperature: 28.5,
+                    heatDeaths: 35,
+                    description: 'NYC urban heat islands increase heat-related mortality by 35% during summer months.'
+                },
+                recommendations: {
+                    afforestation: 'Priority zones: Midtown Manhattan, Financial District, and industrial areas in Brooklyn. Target: Plant 50,000 trees in high-traffic corridors.',
+                    healthCenters: 'Strategic locations: Near subway stations in underserved areas of Queens and Bronx. Focus on respiratory health clinics.',
+                    cooling: 'Install 200 cooling centers citywide, prioritize senior centers and schools. Implement green roof incentives.',
+                    water: 'Upgrade water infrastructure in older neighborhoods. Install public water fountains in high-heat areas.'
+                }
+            },
+            'Manhattan': {
+                pollution: {
+                    pm25: 15.2,
+                    respiratoryIncrease: 22,
+                    description: 'Manhattan\'s dense traffic and buildings create 22% higher respiratory disease rates.'
+                },
+                green: {
+                    ndvi: 0.35,
+                    activityReduction: 30,
+                    description: 'Manhattan\'s limited green space reduces physical activity by 30%.'
+                },
+                heat: {
+                    temperature: 31.2,
+                    heatDeaths: 42,
+                    description: 'Manhattan\'s urban heat island effect increases heat-related deaths by 42%.'
+                },
+                recommendations: {
+                    afforestation: 'Focus on Broadway corridors and building setbacks. Install vertical gardens on skyscrapers. Target: 10,000 street trees.',
+                    healthCenters: 'Locate clinics in high-density residential areas like Upper East Side and Hell\'s Kitchen. Mobile health units for financial district.',
+                    cooling: 'Mandatory cooling systems in all buildings over 10 stories. Create shaded pedestrian corridors. Install misting stations.',
+                    water: 'Upgrade century-old water mains. Install hydration stations in all subway stations and parks.'
+                }
+            },
+            'Brooklyn': {
+                pollution: {
+                    pm25: 11.8,
+                    respiratoryIncrease: 16,
+                    description: 'Brooklyn shows moderate pollution levels with 16% respiratory disease increase.'
+                },
+                green: {
+                    ndvi: 0.52,
+                    activityReduction: 20,
+                    description: 'Brooklyn\'s mixed green space coverage reduces activity by 20%.'
+                },
+                heat: {
+                    temperature: 27.8,
+                    heatDeaths: 28,
+                    description: 'Brooklyn experiences 28% increase in heat-related mortality.'
+                },
+                recommendations: {
+                    afforestation: 'Focus on industrial areas like Sunset Park and Red Hook. Expand Prospect Park buffer zones. Target: 25,000 trees.',
+                    healthCenters: 'Establish community health centers in underserved areas like Brownsville and East New York. Mobile clinics for elderly.',
+                    cooling: 'Install cooling centers in community centers and libraries. Create green corridors connecting parks.',
+                    water: 'Improve water quality in industrial waterfront areas. Install public fountains in high-density neighborhoods.'
+                }
+            },
+            'Queens': {
+                pollution: {
+                    pm25: 10.5,
+                    respiratoryIncrease: 14,
+                    description: 'Queens has lower pollution levels with 14% respiratory disease increase.'
+                },
+                green: {
+                    ndvi: 0.58,
+                    activityReduction: 15,
+                    description: 'Queens\' better green space coverage reduces activity by only 15%.'
+                },
+                heat: {
+                    temperature: 26.9,
+                    heatDeaths: 22,
+                    description: 'Queens shows 22% increase in heat-related mortality.'
+                },
+                recommendations: {
+                    afforestation: 'Expand Flushing Meadows and Forest Park connections. Plant trees along major boulevards. Target: 30,000 trees.',
+                    healthCenters: 'Locate clinics near transit hubs in Jamaica and Flushing. Focus on immigrant communities and language services.',
+                    cooling: 'Utilize existing parks as cooling centers. Install shaded bus stops and walking paths.',
+                    water: 'Maintain high water quality standards. Install fountains in commercial districts and residential areas.'
+                }
+            },
+            'Bronx': {
+                pollution: {
+                    pm25: 13.7,
+                    respiratoryIncrease: 20,
+                    description: 'Bronx faces 20% higher respiratory disease rates due to industrial pollution.'
+                },
+                green: {
+                    ndvi: 0.48,
+                    activityReduction: 28,
+                    description: 'Bronx\'s limited green space reduces physical activity by 28%.'
+                },
+                heat: {
+                    temperature: 29.1,
+                    heatDeaths: 38,
+                    description: 'Bronx experiences 38% increase in heat-related mortality.'
+                },
+                recommendations: {
+                    afforestation: 'Priority: South Bronx industrial zones and highway corridors. Expand Bronx Park and Botanical Garden buffers. Target: 20,000 trees.',
+                    healthCenters: 'Establish urgent care centers in Mott Haven and Hunts Point. Focus on asthma and respiratory care.',
+                    cooling: 'Install cooling centers in schools and community centers. Create green roofs on industrial buildings.',
+                    water: 'Address lead pipe issues in older buildings. Install water filtration stations in high-risk areas.'
+                }
+            },
+            'Staten Island': {
+                pollution: {
+                    pm25: 9.2,
+                    respiratoryIncrease: 12,
+                    description: 'Staten Island has the lowest pollution levels with 12% respiratory disease increase.'
+                },
+                green: {
+                    ndvi: 0.65,
+                    activityReduction: 10,
+                    description: 'Staten Island\'s abundant green space reduces activity by only 10%.'
+                },
+                heat: {
+                    temperature: 25.8,
+                    heatDeaths: 18,
+                    description: 'Staten Island shows 18% increase in heat-related mortality.'
+                },
+                recommendations: {
+                    afforestation: 'Maintain existing forest preserves. Expand green corridors along major roads. Target: 15,000 additional trees.',
+                    healthCenters: 'Establish satellite clinics in underserved areas. Focus on preventive care and wellness programs.',
+                    cooling: 'Utilize natural cooling from parks and waterfront. Install cooling stations in community centers.',
+                    water: 'Maintain pristine water quality. Install hydration stations in recreational areas and beaches.'
+                }
+            }
+        };
+
+        // Function to update recommendations based on selected city
+        function updateRecommendations(cityName) {
+            const city = cityData[cityName] || cityData['New York City'];
+            
+            // Update afforestation recommendation
+            const afforestationDesc = document.querySelector('.plan-item:nth-child(1) .plan-description');
+            if (afforestationDesc && city.recommendations) {
+                afforestationDesc.textContent = city.recommendations.afforestation;
+            }
+            
+            // Update health centers recommendation
+            const healthCentersDesc = document.querySelector('.plan-item:nth-child(2) .plan-description');
+            if (healthCentersDesc && city.recommendations) {
+                healthCentersDesc.textContent = city.recommendations.healthCenters;
+            }
+            
+            // Update cooling recommendation
+            const coolingDesc = document.querySelector('.plan-item:nth-child(3) .plan-description');
+            if (coolingDesc && city.recommendations) {
+                coolingDesc.textContent = city.recommendations.cooling;
+            }
+            
+            // Update water recommendation
+            const waterDesc = document.querySelector('.plan-item:nth-child(4) .plan-description');
+            if (waterDesc && city.recommendations) {
+                waterDesc.textContent = city.recommendations.water;
+            }
+        }
+
+        // Function to update health facts based on selected city
+        function updateHealthFacts(cityName) {
+            const city = cityData[cityName] || cityData['New York City'];
+            
+            // Update pollution fact
+            const pollutionDesc = document.getElementById('pollutionDescription');
+            if (pollutionDesc) {
+                pollutionDesc.textContent = city.pollution.description;
+            }
+            
+            // Update green space fact
+            const greenDesc = document.getElementById('greenDescription');
+            if (greenDesc) {
+                greenDesc.textContent = city.green.description;
+            }
+            
+            // Update heat fact
+            const heatDesc = document.getElementById('heatDescription');
+            if (heatDesc) {
+                heatDesc.textContent = city.heat.description;
+            }
+        }
+
+        // Map clicked labels to canonical city keys used in cityData
+        function getCanonicalCityName(name) {
+            if (!name) return 'New York City';
+            const n = String(name).toLowerCase();
+            if (n.includes('manhattan') || n.includes('times square') || n.includes('central park') || n.includes('financial district') || n.includes('greenwich')) return 'Manhattan';
+            if (n.includes('brooklyn')) return 'Brooklyn';
+            if (n.includes('queens')) return 'Queens';
+            if (n.includes('bronx')) return 'Bronx';
+            if (n.includes('staten')) return 'Staten Island';
+            if (n.includes('new york')) return 'New York City';
+            return 'New York City';
+        }
+
+        // Function to update dashboard charts based on selected city
+        function updateDashboardCharts(cityName) {
+            const key = getCanonicalCityName(cityName);
+            const city = cityData[key] || cityData['New York City'];
+            
+            // Update air quality chart
+            updateAirQualityChart(city);
+            
+            // Update neighborhood comparison chart
+            updateNeighborhoodChart(city);
+            
+            // Update temperature chart
+            updateTemperatureChart(city);
+            
+            // Update green space chart
+            updateGreenSpaceChart(city);
+            
+            // Update recommendations
+            updateRecommendations(cityName);
+        }
+
+        // Function to update air quality chart
+        function updateAirQualityChart(city) {
+            const canvas = document.getElementById('airQualityChart');
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            
+            // Destroy existing chart if it exists
+            if (window.airQualityChartInstance) {
+                window.airQualityChartInstance.destroy();
+            }
+            
+            window.airQualityChartInstance = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: `${city.pollution.pm25} μg/m³ PM2.5`,
+                        data: [
+                            {x: city.pollution.pm25, y: city.pollution.respiratoryIncrease},
+                            {x: city.pollution.pm25 + 2, y: city.pollution.respiratoryIncrease + 3},
+                            {x: city.pollution.pm25 - 1, y: city.pollution.respiratoryIncrease - 2}
+                        ],
+                        backgroundColor: 'rgba(255, 107, 107, 0.6)',
+                        borderColor: '#ff6b6b',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: `Air Quality Impact in ${city.pollution.pm25} μg/m³ Area`,
+                            color: '#ffffff'
+                        },
+                        legend: {
+                            labels: {
+                                color: '#ffffff'
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'PM2.5 (μg/m³)',
+                                color: '#ffffff'
+                            },
+                            ticks: {
+                                color: '#a0aec0'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Respiratory Disease Increase (%)',
+                                color: '#ffffff'
+                            },
+                            ticks: {
+                                color: '#a0aec0'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Function to update neighborhood chart
+        function updateNeighborhoodChart(city) {
+            const canvas = document.getElementById('neighborhoodChart');
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            
+            // Destroy existing chart if it exists
+            if (window.neighborhoodChartInstance) {
+                window.neighborhoodChartInstance.destroy();
+            }
+            
+            window.neighborhoodChartInstance = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['Air Quality', 'Green Space', 'Heat Management', 'Water Quality', 'Health Access'],
+                    datasets: [{
+                        label: 'Current Status',
+                        data: [
+                            100 - city.pollution.respiratoryIncrease,
+                            city.green.ndvi * 100,
+                            100 - city.heat.heatDeaths,
+                            85, // Default water quality
+                            90  // Default health access
+                        ],
+                        backgroundColor: 'rgba(0, 212, 255, 0.2)',
+                        borderColor: '#00d4ff',
+                        borderWidth: 2
+                    }, {
+                        label: 'Target Goals',
+                        data: [95, 80, 95, 95, 95],
+                        backgroundColor: 'rgba(0, 184, 148, 0.2)',
+                        borderColor: '#00b894',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: `Environmental Health Profile`,
+                            color: '#ffffff'
+                        },
+                        legend: {
+                            labels: {
+                                color: '#ffffff'
+                            }
+                        }
+                    },
+                    scales: {
+                        r: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: {
+                                color: '#a0aec0'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            },
+                            pointLabels: {
+                                color: '#ffffff'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Function to update temperature chart
+        function updateTemperatureChart(city) {
+            const canvas = document.getElementById('temperatureChart');
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            
+            // Destroy existing chart if it exists
+            if (window.temperatureChartInstance) {
+                window.temperatureChartInstance.destroy();
+            }
+            
+            window.temperatureChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['6 AM', '9 AM', '12 PM', '3 PM', '6 PM', '9 PM'],
+                    datasets: [{
+                        label: 'Urban Temperature',
+                        data: [
+                            city.heat.temperature - 3,
+                            city.heat.temperature - 1,
+                            city.heat.temperature + 2,
+                            city.heat.temperature + 3,
+                            city.heat.temperature + 1,
+                            city.heat.temperature - 2
+                        ],
+                        borderColor: '#fd79a8',
+                        backgroundColor: 'rgba(253, 121, 168, 0.1)',
+                        borderWidth: 3,
+                        fill: true
+                    }, {
+                        label: 'Rural Temperature',
+                        data: [
+                            city.heat.temperature - 5,
+                            city.heat.temperature - 3,
+                            city.heat.temperature - 1,
+                            city.heat.temperature,
+                            city.heat.temperature - 2,
+                            city.heat.temperature - 4
+                        ],
+                        borderColor: '#00b894',
+                        backgroundColor: 'rgba(0, 184, 148, 0.1)',
+                        borderWidth: 3,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: `Temperature Comparison - Heat Island Effect`,
+                            color: '#ffffff'
+                        },
+                        legend: {
+                            labels: {
+                                color: '#ffffff'
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: {
+                                color: '#a0aec0'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Temperature (°C)',
+                                color: '#ffffff'
+                            },
+                            ticks: {
+                                color: '#a0aec0'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Function to update green space chart
+        function updateGreenSpaceChart(city) {
+            const canvas = document.getElementById('greenSpaceChart');
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            
+            // Destroy existing chart if it exists
+            if (window.greenSpaceChartInstance) {
+                window.greenSpaceChartInstance.destroy();
+            }
+            
+            window.greenSpaceChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Green Space', 'Built Environment', 'Water Bodies'],
+                    datasets: [{
+                        data: [
+                            city.green.ndvi * 100,
+                            100 - (city.green.ndvi * 100) - 5,
+                            5
+                        ],
+                        backgroundColor: [
+                            '#00b894',
+                            '#636e72',
+                            '#74b9ff'
+                        ],
+                        borderColor: [
+                            '#00b894',
+                            '#636e72',
+                            '#74b9ff'
+                        ],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: `Land Use Distribution`,
+                            color: '#ffffff'
+                        },
+                        legend: {
+                            labels: {
+                                color: '#ffffff'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Function to show city selection indicator
+        function showCitySelection(cityName) {
+            const citySelection = document.getElementById('citySelection');
+            const cityNameSpan = document.getElementById('selectedCityName');
+            const cityDescription = document.getElementById('selectedCityDescription');
+            
+            if (citySelection && cityNameSpan && cityDescription) {
+                cityNameSpan.textContent = cityName;
+                cityDescription.textContent = `Viewing health insights and environmental data for ${cityName}. Data is dynamically updated based on NASA satellite observations.`;
+                citySelection.style.display = 'block';
+            }
+        }
+
+        // Enhanced map click handler
+        function addUniversalMapClick(map) {
+            map.on('click', async function(e) {
+                const lat = e.latlng.lat;
+                const lng = e.latlng.lng;
+                
+                try {
+                    // Get city name from coordinates
+                    const cityName = await getCityNameFromCoordinates(lat, lng);
+                    
+                    // Show city selection indicator
+                    showCitySelection(cityName);
+                    
+                    // Update health facts
+                    updateHealthFacts(cityName);
+                    
+                    // Update dashboard charts
+                    updateDashboardCharts(cityName);
+                    
+                    // Update recommendations
+                    updateRecommendations(cityName);
+                    
+                    // Show NASA data popup
+                    window.nasaDataPopup.show({ lat, lng }, 'general', cityName);
+                    
+                } catch (error) {
+                    console.error('Error handling map click:', error);
+                }
+            });
+        }
+
+        // Initialize everything when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            initializePriorityMap();
+            
+            // Add universal click handler to priority map
+            addUniversalMapClick(priorityMap);
+            
+            // Initialize charts with default data
+            updateDashboardCharts('New York City');
+            
+            // Initialize recommendations with default data
+            updateRecommendations('New York City');
+
+            // Initialize health facts with default data
+            updateHealthFacts('New York City');
+        });
+    </script>
+</body>
+</html>

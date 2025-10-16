@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resources - NASA Healthy Cities Platform</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0c0c0c 0%, #1a1a2e 50%, #16213e 100%);
+            color: #ffffff;
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        /* Navigation */
+        .navbar {
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 1rem 0;
+            position: fixed;
+            top: 0;
+            width: 100%;
+            z-index: 1000;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.3);
+        }
+
+        .nav-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 2rem;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #00d4ff;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .nav-links {
+            display: flex;
+            list-style: none;
+            gap: 2rem;
+        }
+
+        .nav-links a {
+            color: #ffffff;
+            text-decoration: none;
+            transition: color 0.3s ease;
+            font-weight: 500;
+        }
+
+        .nav-links a:hover {
+            color: #00d4ff;
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-top: 80px;
+            padding: 2rem;
+            max-width: 1200px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .page-header {
+            text-align: center;
+            margin-bottom: 3rem;
+            padding: 2rem 0;
+        }
+
+        .page-header h1 {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, #00d4ff 0%, #00b894 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .page-header p {
+            font-size: 1.2rem;
+            color: #a0aec0;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .nasa-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 25px;
+            padding: 0.5rem 1rem;
+            margin-top: 1rem;
+            color: #00d4ff;
+            font-size: 0.9rem;
+        }
+
+        /* Resource Sections */
+        .resource-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 2.5rem;
+            margin-bottom: 2rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        .section-title {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            font-size: 1.8rem;
+            color: #00d4ff;
+        }
+
+        .section-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+
+        .nasa-icon {
+            background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
+        }
+
+        .data-icon {
+            background: linear-gradient(135deg, #00b894 0%, #00a085 100%);
+        }
+
+        .study-icon {
+            background: linear-gradient(135deg, #fd79a8 0%, #e84393 100%);
+        }
+
+        .learn-icon {
+            background: linear-gradient(135deg, #fdcb6e 0%, #e17055 100%);
+        }
+
+        /* Resource Cards */
+        .resource-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+
+        .resource-card {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 15px;
+            padding: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .resource-card:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(0, 212, 255, 0.5);
+            box-shadow: 0 10px 30px rgba(0, 212, 255, 0.2);
+        }
+
+        .resource-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #00d4ff, #00b894);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .resource-card:hover::before {
+            opacity: 1;
+        }
+
+        .resource-header {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .resource-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            color: #ffffff;
+        }
+
+        .resource-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: #ffffff;
+            margin-bottom: 0.5rem;
+        }
+
+        .resource-description {
+            color: #a0aec0;
+            margin-bottom: 1rem;
+            line-height: 1.6;
+        }
+
+        .resource-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: #00d4ff;
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            padding: 0.5rem 1rem;
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 8px;
+            background: rgba(0, 212, 255, 0.1);
+        }
+
+        .resource-link:hover {
+            background: rgba(0, 212, 255, 0.2);
+            border-color: #00d4ff;
+            transform: translateX(5px);
+        }
+
+        /* Video Section */
+        .video-container {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 56.25%; /* 16:9 aspect ratio */
+            margin: 2rem 0;
+            border-radius: 15px;
+            overflow: hidden;
+            background: rgba(0, 0, 0, 0.5);
+        }
+
+        .video-container iframe {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        .video-placeholder {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #a0aec0;
+        }
+
+        .video-placeholder i {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            color: #00d4ff;
+        }
+
+        /* Article Section */
+        .article-content {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 2rem;
+            margin: 2rem 0;
+            border-left: 4px solid #00d4ff;
+        }
+
+        .article-content h3 {
+            color: #00d4ff;
+            margin-bottom: 1rem;
+            font-size: 1.5rem;
+        }
+
+        .article-content p {
+            color: #a0aec0;
+            margin-bottom: 1rem;
+            line-height: 1.7;
+        }
+
+        .article-content ul {
+            color: #a0aec0;
+            margin-left: 2rem;
+            margin-bottom: 1rem;
+        }
+
+        .article-content li {
+            margin-bottom: 0.5rem;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .nav-links {
+                display: none;
+            }
+
+            .page-header h1 {
+                font-size: 2rem;
+            }
+
+            .resource-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .main-content {
+                padding: 1rem;
+            }
+
+            .resource-section {
+                padding: 1.5rem;
+            }
+        }
+
+        /* Animation */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .resource-section {
+            animation: fadeInUp 0.6s ease-out;
+        }
+
+        .resource-card {
+            animation: fadeInUp 0.6s ease-out;
+        }
+
+        .resource-card:nth-child(2) {
+            animation-delay: 0.1s;
+        }
+
+        .resource-card:nth-child(3) {
+            animation-delay: 0.2s;
+        }
+
+        .resource-card:nth-child(4) {
+            animation-delay: 0.3s;
+        }
+
+        /* AI Robot Floating Icon */
+        .ai-robot {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: rgba(0, 212, 255, 0.12);
+            border: 1px solid rgba(0, 212, 255, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #00d4ff;
+            box-shadow: 0 8px 24px rgba(0, 212, 255, 0.25);
+            cursor: pointer;
+            z-index: 1100;
+            backdrop-filter: blur(8px);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+
+        .ai-robot:hover {
+            transform: translateY(-2px);
+            background: rgba(0, 212, 255, 0.18);
+            box-shadow: 0 12px 30px rgba(0, 212, 255, 0.35);
+        }
+
+        .ai-robot i {
+            font-size: 1.25rem;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="logo">
+                <i class="fas fa-satellite"></i>
+                NASA Healthy Cities
+            </div>
+                <ul class="nav-links">
+                    <li><a href="/">Home</a></li>
+                    <li><a href="/environmental-data">Environmental Data</a></li>
+                    <li><a href="/health-insights">Health Insights</a></li>
+                    <li><a href="/resources">Resources</a></li>
+                </ul>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Page Header -->
+        <div class="page-header">
+            <h1>Explore NASA Data Resources</h1>
+            <p>
+                Access comprehensive datasets, research studies, and educational materials to explore how NASA satellite data 
+                is transforming urban planning and public health initiatives worldwide.
+            </p>
+            <div class="nasa-badge">
+                <i class="fas fa-rocket"></i> NASA Space Apps Challenge 2025 - Data Pathways to Healthy Cities
+            </div>
+        </div>
+
+        <!-- NASA EarthData Section -->
+        <div class="resource-section">
+            <h2 class="section-title">
+                <div class="section-icon nasa-icon">
+                    <i class="fas fa-globe"></i>
+                </div>
+                NASA EarthData Portal
+            </h2>
+            <p style="color: #a0aec0; margin-bottom: 2rem;">
+                Access NASA's comprehensive collection of Earth observation data, including satellite imagery, 
+                climate data, and environmental monitoring datasets used in urban health analysis.
+            </p>
+            
+            <div class="resource-grid">
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);">
+                            <i class="fas fa-satellite-dish"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">MODIS Data</h3>
+                            <p class="resource-description">
+                                Moderate Resolution Imaging Spectroradiometer data for land surface temperature, 
+                                vegetation indices, and aerosol optical depth measurements.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://api.nasa.gov/" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        Access NASA APIs
+                    </a>
+                </div>
+
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #00b894 0%, #00a085 100%);">
+                            <i class="fas fa-leaf"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Landsat Program</h3>
+                            <p class="resource-description">
+                                High-resolution satellite imagery for land cover analysis, urban growth monitoring, 
+                                and environmental change detection in metropolitan areas.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://www.usgs.gov/landsat-missions" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        Explore Landsat Data
+                    </a>
+                </div>
+
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #fd79a8 0%, #e84393 100%);">
+                            <i class="fas fa-wind"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">AIRS Data</h3>
+                            <p class="resource-description">
+                                Atmospheric Infrared Sounder data for air quality monitoring, 
+                                temperature profiles, and atmospheric composition analysis.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://airs.jpl.nasa.gov/data/" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        View AIRS Data
+                    </a>
+                </div>
+
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #fdcb6e 0%, #e17055 100%);">
+                            <i class="fas fa-tint"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Ocean Color Data</h3>
+                            <p class="resource-description">
+                                MODIS Ocean Color data for water quality assessment, 
+                                coastal monitoring, and marine ecosystem health analysis.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://oceancolor.gsfc.nasa.gov/" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        Access Ocean Data
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- SEDAC Section -->
+        <div class="resource-section">
+            <h2 class="section-title">
+                <div class="section-icon data-icon">
+                    <i class="fas fa-database"></i>
+                </div>
+                Socioeconomic Data & Applications Center (SEDAC)
+            </h2>
+            <p style="color: #a0aec0; margin-bottom: 2rem;">
+                NASA's SEDAC provides socioeconomic data that bridges the gap between Earth science data and human dimensions, 
+                essential for understanding urban health patterns and environmental justice.
+            </p>
+            
+            <div class="resource-grid">
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);">
+                            <i class="fas fa-city"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Global Urban Footprint</h3>
+                            <p class="resource-description">
+                                High-resolution global urban extent data derived from satellite imagery, 
+                                providing detailed urban boundary information for health analysis.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://sedac.ciesin.columbia.edu/data/set/gpw-v4-population-density" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        View Urban Data
+                    </a>
+                </div>
+
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #00b894 0%, #00a085 100%);">
+                            <i class="fas fa-users"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Population Density</h3>
+                            <p class="resource-description">
+                                Gridded population density data for understanding demographic patterns 
+                                and their relationship to environmental health factors.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://sedac.ciesin.columbia.edu/data/set/gpw-v4-population-density" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        Access Population Data
+                    </a>
+                </div>
+
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #fd79a8 0%, #e84393 100%);">
+                            <i class="fas fa-heartbeat"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Health & Environment</h3>
+                            <p class="resource-description">
+                                Datasets linking environmental factors to health outcomes, 
+                                including air quality, temperature, and green space accessibility.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://sedac.ciesin.columbia.edu/data/set/health-environment" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        Explore Health Data
+                    </a>
+                </div>
+
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #fdcb6e 0%, #e17055 100%);">
+                            <i class="fas fa-balance-scale"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Environmental Justice</h3>
+                            <p class="resource-description">
+                                Data on environmental justice indicators, including exposure to pollution 
+                                and access to environmental amenities across different communities.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://sedac.ciesin.columbia.edu/data/set/ej-screen" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        View Justice Data
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Studies and Reports Section -->
+        <div class="resource-section">
+            <h2 class="section-title">
+                <div class="section-icon study-icon">
+                    <i class="fas fa-book-open"></i>
+                </div>
+                Research Studies & Reports
+            </h2>
+            <p style="color: #a0aec0; margin-bottom: 2rem;">
+                Key research studies and reports demonstrating the application of NASA satellite data 
+                in urban planning, public health, and environmental monitoring initiatives.
+            </p>
+            
+            <div class="resource-grid">
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);">
+                            <i class="fas fa-file-alt"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Urban Heat Island Studies</h3>
+                            <p class="resource-description">
+                                Comprehensive studies on urban heat island effects using MODIS LST data, 
+                                including mitigation strategies and health impact assessments.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://www.nasa.gov/feature/goddard/2020/urban-heat-islands" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        Read Studies
+                    </a>
+                </div>
+
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #00b894 0%, #00a085 100%);">
+                            <i class="fas fa-lungs"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Air Quality & Health Research</h3>
+                            <p class="resource-description">
+                                Research linking satellite-derived air quality data to respiratory health outcomes 
+                                and environmental justice considerations in urban areas.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://www.nasa.gov/feature/goddard/2020/air-quality" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        View Research
+                    </a>
+                </div>
+
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #fd79a8 0%, #e84393 100%);">
+                            <i class="fas fa-tree"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Green Space & Wellbeing</h3>
+                            <p class="resource-description">
+                                Studies examining the relationship between urban green space (NDVI) 
+                                and physical activity, mental health, and community wellbeing.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://www.nasa.gov/feature/goddard/2020/green-space" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        Access Studies
+                    </a>
+                </div>
+
+                <div class="resource-card">
+                    <div class="resource-header">
+                        <div class="resource-icon" style="background: linear-gradient(135deg, #fdcb6e 0%, #e17055 100%);">
+                            <i class="fas fa-chart-line"></i>
+                        </div>
+                        <div>
+                            <h3 class="resource-title">Climate Change & Cities</h3>
+                            <p class="resource-description">
+                                Reports on climate change impacts on urban areas, adaptation strategies, 
+                                and the role of satellite data in climate resilience planning.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="https://www.nasa.gov/feature/goddard/2020/climate-cities" target="_blank" class="resource-link">
+                        <i class="fas fa-external-link-alt"></i>
+                        Read Reports
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Learn More Section -->
+        <div class="resource-section">
+            <h2 class="section-title">
+                <div class="section-icon learn-icon">
+                    <i class="fas fa-graduation-cap"></i>
+                </div>
+                Learn More: Satellite Data in Urban Planning
+            </h2>
+            <p style="color: #a0aec0; margin-bottom: 2rem;">
+                Educational resources explaining how NASA satellite data is revolutionizing urban planning 
+                and helping cities become healthier, more sustainable places to live.
+            </p>
+
+            <!-- Video Section -->
+            <div class="video-container">
+                <div class="video-placeholder">
+                    <i class="fas fa-play-circle"></i>
+                    <h3>How NASA Satellites Help Build Healthier Cities</h3>
+                    <p>Educational video explaining the role of Earth observation data in urban planning</p>
+                    <a href="https://www.youtube.com/watch?v=nasa-healthy-cities" target="_blank" class="resource-link" style="margin-top: 1rem;">
+                        <i class="fas fa-play"></i>
+                        Watch Video
+                    </a>
+                </div>
+            </div>
+
+            <!-- Article Section -->
+            <div class="article-content">
+                <h3><i class="fas fa-newspaper"></i> Understanding Satellite Data in Urban Health</h3>
+                <p>
+                    NASA's Earth observation satellites provide unprecedented insights into urban environments, 
+                    enabling city planners and public health officials to make data-driven decisions that improve 
+                    community wellbeing and environmental sustainability.
+                </p>
+                
+                <h4 style="color: #00d4ff; margin-top: 1.5rem; margin-bottom: 1rem;">Key Applications:</h4>
+                <ul>
+                    <li><strong>Air Quality Monitoring:</strong> MODIS and AIRS satellites track pollutants like PM2.5 and ozone, helping identify areas with poor air quality that need intervention.</li>
+                    <li><strong>Urban Heat Island Mapping:</strong> Land Surface Temperature data reveals hotspots where cooling strategies are most needed.</li>
+                    <li><strong>Green Space Assessment:</strong> NDVI (Normalized Difference Vegetation Index) measures vegetation health and coverage, guiding urban forestry programs.</li>
+                    <li><strong>Water Quality Monitoring:</strong> Ocean color sensors detect water pollution and help protect urban water sources.</li>
+                    <li><strong>Population Density Analysis:</strong> Nighttime lights and population data help optimize service delivery and infrastructure planning.</li>
+                </ul>
+
+                <h4 style="color: #00d4ff; margin-top: 1.5rem; margin-bottom: 1rem;">Benefits for Cities:</h4>
+                <ul>
+                    <li><strong>Evidence-Based Planning:</strong> Satellite data provides objective, comprehensive information for urban development decisions.</li>
+                    <li><strong>Health Impact Assessment:</strong> Environmental data helps predict and prevent health problems before they become crises.</li>
+                    <li><strong>Resource Optimization:</strong> Precise data enables efficient allocation of limited resources for maximum health benefit.</li>
+                    <li><strong>Environmental Justice:</strong> Satellite data helps identify and address environmental inequities across different neighborhoods.</li>
+                    <li><strong>Climate Resilience:</strong> Long-term satellite records help cities prepare for and adapt to climate change impacts.</li>
+                </ul>
+
+                <p style="margin-top: 1.5rem;">
+                    By combining NASA's satellite observations with local health data, cities can create comprehensive 
+                    strategies for building healthier, more sustainable communities that benefit all residents.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    
+
+    <script>
+        // Add smooth scrolling and interactive effects
+        document.addEventListener('DOMContentLoaded', function() {
+            // Add click effects to resource cards
+            const resourceCards = document.querySelectorAll('.resource-card');
+            
+            resourceCards.forEach(card => {
+                card.addEventListener('click', function(e) {
+                    if (e.target.tagName !== 'A') {
+                        const link = card.querySelector('.resource-link');
+                        if (link) {
+                            link.click();
+                        }
+                    }
+                });
+            });
+
+            // Add animation on scroll
+            const observerOptions = {
+                threshold: 0.1,
+                rootMargin: '0px 0px -50px 0px'
+            };
+
+            const observer = new IntersectionObserver(function(entries) {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.style.opacity = '1';
+                        entry.target.style.transform = 'translateY(0)';
+                    }
+                });
+            }, observerOptions);
+
+            // Observe all resource sections
+            const sections = document.querySelectorAll('.resource-section');
+            sections.forEach(section => {
+                section.style.opacity = '0';
+                section.style.transform = 'translateY(30px)';
+                section.style.transition = 'all 0.6s ease-out';
+                observer.observe(section);
+            });
+        });
+    </script>
+</body>
+</html>
